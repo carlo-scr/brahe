@@ -1,0 +1,44 @@
+# Batch access scenario: N satellites (CelesTrak) x 16 KSAT ground stations
+#
+# Edit `satellites.count` to change how many satellites you simulate.
+# Edit the `groundstations` section to change the station subset.
+
+[time]
+# Use "now" or an ISO-8601 timestamp (e.g., "2026-02-02T00:00:00Z")
+start = "now"
+# Either set `end`, or set `duration_days`
+duration_days = 1.0
+
+[satellites]
+# CelesTrak group name (e.g., "active", "starlink", "gnss", "last-30-days")
+celestrak_group = "active"
+# Number of satellites to include after filtering/sorting
+count = 140
+# Propagation step size (seconds)
+step_s = 60.0
+# Optional filter: keep only satellites whose name contains this substring (case-insensitive)
+name_contains = ""
+# Deterministic ordering before truncating to `count`: "name" or "none"
+sort = "name"
+
+[groundstations]
+provider = "ksat"
+# Station selection mode:
+# - "first_n_sorted": sort by station name, take first `count`
+# - "explicit_names": only include names listed in `names`
+mode = "first_n_sorted"
+count = 16
+names = []
+# Sorting for first_n_sorted: "name"
+sort = "name"
+
+[access]
+min_elevation_deg = 10.0
+
+[performance]
+# 0 means "leave Brahe default". Otherwise calls bh.set_num_threads(n).
+num_threads = 0
+
+[output]
+# JSON output path (relative to repo root is fine)
+json_path = "outputs/access_windows_ksat16_active.json"
