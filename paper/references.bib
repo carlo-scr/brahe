@@ -1,0 +1,258 @@
+% ============================================================
+%  references.bib — CDC 2026 paper bibliography
+%  "Stochastic MPC for LEOP Ground Contact Planning"
+% ============================================================
+
+% ---- LEOP / operations context ---------------------------------
+
+@misc{leop_wikipedia,
+  author       = {{Wikipedia contributors}},
+  title        = {Launch and Early Orbit Phase},
+  howpublished = {Wikipedia, The Free Encyclopedia},
+  year         = {2026},
+  note         = {Accessed January 2026. \url{https://en.wikipedia.org/wiki/Launch_and_Early_Orbit_phase}}
+}
+
+@techreport{grace_presskit,
+  author      = {{NASA JPL}},
+  title       = {{GRACE-FO} Launch Events and Mission Phases},
+  institution = {Jet Propulsion Laboratory},
+  year        = {2018},
+  note        = {\url{https://www.jpl.nasa.gov/news/press_kits/grace-fo/mission/launch-events/}}
+}
+
+@inproceedings{audouy2012galileo,
+  author    = {Audouy, C.},
+  title     = {{Galileo} Launch and Early Orbit Phase ({LEOP}) --- A Working Partnership from Two Space Agencies},
+  booktitle = {AIAA Space Conference},
+  year      = {2012},
+  doi       = {10.2514/6.2012-128}
+}
+
+@misc{ksat2017leop,
+  author       = {{KSAT}},
+  title        = {The Noble Art of {LEOP}-ing},
+  howpublished = {Kongsberg Satellite Services},
+  year         = {2017},
+  note         = {\url{https://www.ksat.no/news/news-archive/2017/the-noble-art-of-leop-ing/}}
+}
+
+% ---- Satellite scheduling (deterministic) ----------------------
+
+@article{lemaitre2002selecting,
+  author    = {Lema{\^i}tre, Michel and Verfaillie, G{\'e}rard and Jouhaud, Fr{\'e}d{\'e}ric and Lachiver, Jean-Marc and Gourvez, Florent},
+  title     = {Selecting and Scheduling Observations of Agile Satellites},
+  journal   = {Aerospace Science and Technology},
+  volume    = {6},
+  number    = {5},
+  pages     = {367--381},
+  year      = {2002}
+}
+
+@article{cho2018optimization,
+  author    = {Cho, Hyunkyu and Lee, Byung Duk and Park, Hyunsoo},
+  title     = {Optimization-Based Scheduling Method for Agile Earth-Observing Satellite Constellation},
+  journal   = {Journal of Aerospace Information Systems},
+  volume    = {15},
+  number    = {9},
+  pages     = {495--507},
+  year      = {2018}
+}
+
+@article{cohn2015small,
+  author    = {Cohn, Amy M. and Nemhauser, Gregory L. and Savelsbergh, Michael P.},
+  title     = {An Optimization-Based Approach for Small Satellite Download Scheduling},
+  journal   = {IEEE Aerospace and Electronic Systems Magazine},
+  volume    = {30},
+  number    = {3},
+  pages     = {14--23},
+  year      = {2015}
+}
+
+@article{legis2023survey,
+  author    = {Legis, Mathieu and Maillard, J{\'e}r{\^o}me and Quimper, Claude-Guy},
+  title     = {A Survey of Satellite Scheduling Problems: Applications in Earth and Space Sciences},
+  journal   = {Constraints},
+  volume    = {28},
+  number    = {2},
+  pages     = {145--170},
+  year      = {2023}
+}
+
+@article{lee2024milp,
+  author    = {Lee, Min-Woo and Yu, Seung-Duk and Kwon, Kybeom and Lee, M. and Lee, Junghyun and Kim, Heungseob},
+  title     = {Mixed-Integer Linear Programming Model for Scheduling Missions and Communications of Multiple Satellites},
+  journal   = {Aerospace},
+  volume    = {11},
+  number    = {1},
+  pages     = {83},
+  year      = {2024},
+  doi       = {10.3390/aerospace11010083}
+}
+
+@inproceedings{tao2023scheduling,
+  author    = {Tao, Bill and Masood, Maleeha and Gupta, Indranil and Vasisht, Deepak},
+  title     = {Scheduling Satellite Traffic Through Space and Time},
+  booktitle = {Proceedings of the 29th Annual International Conference on Mobile Computing and Networking (MobiCom)},
+  pages     = {1--13},
+  year      = {2023}
+}
+
+% ---- Stanford SISL group papers --------------------------------
+
+@inproceedings{eddy2025ground,
+  author    = {Eddy, Duncan and Ho, Michelle and Kochenderfer, Mykel J.},
+  title     = {Optimal Ground Station Selection for Low-{Earth} Orbiting Satellites},
+  booktitle = {IEEE Aerospace Conference (AeroConf)},
+  year      = {2025},
+  note      = {arXiv:2410.16282}
+}
+
+@misc{kim2025scalable,
+  author    = {Kim, Grace Ra and Eddy, Duncan and Srinivas, Vedant and Kochenderfer, Mykel J.},
+  title     = {Scalable Ground Station Selection for Large {LEO} Constellations},
+  year      = {2025},
+  note      = {arXiv:2510.03438}
+}
+
+@inproceedings{eddy2019satellite,
+  author    = {Eddy, Duncan and Kochenderfer, Mykel},
+  title     = {Satellite Image Tasking Under Orbit Prediction Uncertainty},
+  booktitle = {IEEE Aerospace Conference},
+  year      = {2020},
+  note      = {arXiv:1905.01417}
+}
+
+% ---- Stochastic satellite scheduling ---------------------------
+
+@misc{norman2024mcts,
+  author    = {Norman, Justin and Rivest, Francois},
+  title     = {Monte Carlo Tree Search Satellite Scheduling Under Cloud Cover Uncertainty},
+  year      = {2024},
+  note      = {arXiv:2405.20951}
+}
+
+@article{lyu2025robust,
+  author    = {Lyu, P. and Zhao, Kangliang and Cola, T. and Zhao, Hangsheng},
+  title     = {Robust Space-to-Ground Laser Communication Downlink Scheduling Under Uncertainty Derived From Multisource},
+  journal   = {International Journal of Satellite Communications and Networking},
+  year      = {2025},
+  doi       = {10.1002/sat.1569}
+}
+
+% ---- MPC references --------------------------------------------
+
+@inproceedings{koeln2013mpc,
+  author    = {K{\"o}ln, Stefan and D'Amico, Simone and Mortari, Daniele},
+  title     = {Model Predictive Control Approach for Guidance of Spacecraft Rendezvous},
+  booktitle = {Journal of Guidance, Control, and Dynamics},
+  volume    = {36},
+  number    = {5},
+  pages     = {1440--1449},
+  year      = {2013}
+}
+
+@book{rawlings2017mpc,
+  author    = {Rawlings, James B. and Mayne, David Q. and Diehl, Moritz},
+  title     = {Model Predictive Control: Theory, Computation, and Design},
+  publisher = {Nob Hill Publishing},
+  year      = {2017}
+}
+
+@inproceedings{petersen2019hybrid,
+  author    = {Petersen, Christopher and Phillips, Sean and Hustig-Schultz, Dawn and Sanfelice, Ricardo G.},
+  title     = {Towards Hybrid Model Predictive Control for Computationally Aware Satellite Operations},
+  booktitle = {AIAA Scitech Forum},
+  year      = {2019}
+}
+
+@article{stock2020managing,
+  author    = {Stock, Gregory F. and Fraire, Juan and M{\"o}mke, Tobias and Hermanns, Holger and Babayev, Fakhri and Cruz, Eduardo},
+  title     = {Managing Fleets of {LEO} Satellites: Nonlinear, Optimal, Efficient, Scalable, Usable, and Robust},
+  journal   = {IEEE Transactions on Computer-Aided Design of Integrated Circuits and Systems},
+  volume    = {39},
+  number    = {11},
+  year      = {2020},
+  doi       = {10.1109/TCAD.2020.3012751}
+}
+
+% ---- CVaR foundational & CVaR-MPC ------------------------------
+
+@article{rockafellar2000optimization,
+  author    = {Rockafellar, R. Tyrrell and Uryasev, Stanislav},
+  title     = {Optimization of Conditional Value-at-Risk},
+  journal   = {Journal of Risk},
+  volume    = {2},
+  number    = {3},
+  pages     = {21--41},
+  year      = {2000},
+  doi       = {10.21314/JOR.2000.038}
+}
+
+@article{sopasakis2019riskaverse,
+  author    = {Sopasakis, Pantelis and Herceg, Domagoj and Bemporad, Alberto and Patrinos, Panagiotis},
+  title     = {Risk-Averse Model Predictive Control},
+  journal   = {Automatica},
+  year      = {2019},
+  doi       = {10.1016/j.automatica.2018.11.022}
+}
+
+@article{ning2021online,
+  author    = {Ning, Chao and You, Fengqi},
+  title     = {Online Learning Based Risk-Averse Stochastic {MPC} of Constrained Linear Uncertain Systems},
+  journal   = {Automatica},
+  volume    = {125},
+  year      = {2021},
+  doi       = {10.1016/j.automatica.2020.109402}
+}
+
+@inproceedings{lew2025riskaverse,
+  author    = {Lew, Thomas and Greiff, Marcus and Djeumou, Franck and Suminaka, Makoto and Thompson, Michael and Subosits, John K.},
+  title     = {Risk-Averse Model Predictive Control for Racing in Adverse Conditions},
+  booktitle = {IEEE International Conference on Robotics and Automation (ICRA)},
+  year      = {2025},
+  doi       = {10.1109/ICRA55743.2025.11127729}
+}
+
+@inproceedings{song2018riskawareproactive,
+  author    = {Song, Wen and Kang, Donghun and Zhang, Jie and Xi, Hui},
+  title     = {Risk-Aware Proactive Scheduling via Conditional Value-at-Risk},
+  booktitle = {AAAI Conference on Artificial Intelligence},
+  volume    = {32},
+  number    = {1},
+  year      = {2018},
+  doi       = {10.1609/aaai.v32i1.12074}
+}
+
+% ---- SAA / scenario approach -----------------------------------
+
+@article{kleywegt2002saa,
+  author    = {Kleywegt, Anton J. and Shapiro, Alexander and Homem-de-Mello, Tito},
+  title     = {The Sample Average Approximation Method for Stochastic Discrete Optimization},
+  journal   = {SIAM Journal on Optimization},
+  volume    = {12},
+  number    = {2},
+  pages     = {479--502},
+  year      = {2002},
+  doi       = {10.1137/S1052623499363220}
+}
+
+@article{campi2009scenario,
+  author    = {Campi, Marco C. and Garatti, Simone},
+  title     = {The Exact Feasibility of Randomized Solutions of Uncertain Convex Programs},
+  journal   = {SIAM Journal on Optimization},
+  volume    = {19},
+  number    = {3},
+  pages     = {1211--1230},
+  year      = {2009},
+  doi       = {10.1137/07069821X}
+}
+
+@book{birge2011stochastic,
+  author    = {Birge, John R. and Louveaux, Fran{\c{c}}ois},
+  title     = {Introduction to Stochastic Programming},
+  series    = {Springer Series in Operations Research and Financial Engineering},
+  publisher = {Springer},
+  edition   = {2nd},
+  year      = {2011}
+}
