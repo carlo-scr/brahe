@@ -1,0 +1,431 @@
+% ============================================================
+%  Stochastic MPC for LEOP Ground Contact Planning
+%  IEEE CDC 2026 — 6-page two-column conference paper
+% ============================================================
+\documentclass[letterpaper, 10pt, conference]{ieeeconf}
+
+\IEEEoverridecommandlockouts
+\overrideIEEEmargins
+
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{cite}
+
+% Tighter spacing to fit 6 pages
+\setlength{\abovedisplayskip}{4pt}
+\setlength{\belowdisplayskip}{4pt}
+\setlength{\abovedisplayshortskip}{2pt}
+\setlength{\belowdisplayshortskip}{2pt}
+
+% ---- Macros ----------------------------------------------------
+\newcommand{\Sset}{\mathcal{S}}
+\newcommand{\Gset}{\mathcal{G}}
+\newcommand{\Wset}{\mathcal{W}}
+\newcommand{\Xset}{\mathcal{X}}
+\newcommand{\Cset}{\mathcal{C}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\bbP}{\mathbb{P}}
+\newcommand{\bk}{b_k}
+\newcommand{\plink}{p_{\mathrm{link}}}
+\newcommand{\pfail}{p_{\mathrm{fail}}}
+\newcommand{\CVaR}{\mathrm{CVaR}}
+\newcommand{\VaR}{\mathrm{VaR}}
+
+\title{\LARGE \bf Stochastic Model Predictive Control for Launch and\\
+Early Operations Ground Contact Planning}
+
+\author{Carlo Schreiber$^{1}$, Duncan Eddy$^{1}$, and Mykel J. Kochenderfer$^{1}$%
+\thanks{$^{1}$Department of Aeronautics and Astronautics, Stanford University,
+        Stanford, CA 94305, USA.
+        {\tt\small \{cschreib, duncaneddy, mykel\}@stanford.edu}}}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{empty}
+\pagestyle{empty}
+
+% ============================================================
+\begin{abstract}
+We address ground contact scheduling during the Launch and Early Orbit Phase (LEOP), when newly deployed satellites must be acquired by ground operators within a narrow time window and contact attempts can fail due to orbit uncertainty, weather, and equipment faults.
+We formulate LEOP contact scheduling as a finite-horizon stochastic integer program and solve it in receding-horizon (MPC) fashion.
+The key ingredients are: (i) a time-dependent Bernoulli failure model with Bayesian belief updates on satellite health; (ii) scenario-based stochastic programming via Sample Average Approximation (SAA) to capture the joint distribution of contact outcomes; (iii) a Conditional Value-at-Risk (CVaR) penalty to protect against worst-case acquisition shortfalls; and (iv) backup contact scheduling ($K\!\leq\!2$ attempts per satellite) to hedge against persistent failures.
+We compare four planners---Greedy, Bipartite Matching (BPM), Deterministic MPC (Det-MPC), and Stochastic MPC (Stoch-MPC)---in a 100-run Monte Carlo evaluation on a scenario with 100 satellites and 16 KSAT global ground stations over a 24-hour window.
+Stoch-MPC acquires 70 of 85 reachable satellites (82\%), outperforming Det-MPC (67; 79\%), BPM (53; 62\%), and Greedy (6; 7\%) while achieving the lowest acquisition variance.
+The SAA+CVaR formulation is, to our knowledge, the first stochastic receding-horizon approach for LEOP contact scheduling.
+\end{abstract}
+
+% ============================================================
+\section{Introduction}
+\label{sec:intro}
+
+Launch and Early Orbit Phase (LEOP) spans from launch vehicle separation until a spacecraft reaches its operational orbit~\cite{leop_wikipedia,grace_presskit}.
+During this phase, ground operators must rapidly \emph{acquire} each satellite---establishing the first telemetry, tracking, and command (TT\&C) link---while simultaneously responding to anomalies under tight time and resource constraints~\cite{audouy2012galileo,ksat2017leop}.
+Contact opportunities are discrete, short, and geometrically constrained; as time passes, satellite health degradation and growing orbit uncertainty cause contact failure probabilities to rise monotonically.
+For large constellations delivered on a single rideshare vehicle, hundreds of satellites must be acquired within a single 24-hour window using a shared global ground network.
+Missing acquisition windows permanently reduces mission value: an unacquired satellite may never recover nominal operations.
+
+Current practice combines pre-planned contact schedules with reactive human replanning when contacts fail~\cite{ksat2017leop}.
+This reactive paradigm becomes fragile under high uncertainty: greedy or rule-based approaches overuse low-value passes, underutilize scarce high-elevation opportunities, and cannot systematically hedge against correlated failures across a constellation.
+Fully deterministic optimization-based schedulers developed for steady-state imaging or downlink missions~\cite{lemaitre2002selecting,cho2018optimization,lee2024milp,legis2023survey} achieve high throughput on nominal scenarios but ignore stochastic contact success, making them brittle exactly when failure rates are highest---the early hours of LEOP.
+
+Two threads of related work are especially relevant.
+\emph{Satellite scheduling under uncertainty}: Eddy and Kochenderfer~\cite{eddy2019satellite} modeled image tasking as an MDP under orbital uncertainty; Norman and Rivest~\cite{norman2024mcts} applied MCTS to imaging under cloud cover; and Lyu et al.~\cite{lyu2025robust} formulated robust laser-downlink scheduling using budgeted uncertainty sets.
+None targets LEOP acquisition scheduling specifically, and none combines MPC with a risk measure.
+\emph{Ground station selection}: Eddy et al.~\cite{eddy2025ground} and Kim et al.~\cite{kim2025scalable} formulate ground station provider selection as an integer program---but address static design-time decisions rather than dynamic, closed-loop runtime scheduling under uncertainty.
+
+Model Predictive Control (MPC) provides a natural framework for LEOP: repeatedly solve a finite-horizon optimization problem, execute the first action, observe the outcome, update beliefs, and replan~\cite{rawlings2017mpc}.
+Risk-averse MPC using Conditional Value-at-Risk (CVaR) has been studied for continuous-state systems~\cite{sopasakis2019riskaverse,ning2021online,lew2025riskaverse}, and CVaR has been applied to combinatorial job-shop scheduling~\cite{song2018riskawareproactive}.
+However, no prior work combines receding-horizon MPC with CVaR in a mixed-integer satellite scheduling context.
+
+\textbf{Contributions.}
+This paper makes three contributions:
+\begin{enumerate}
+\item We formulate LEOP contact scheduling as a stochastic finite-horizon MILP with Bernoulli contact success and Bayesian belief updates, embedded in a receding-horizon MPC loop---the first such formulation for LEOP.
+\item We develop a Stoch-MPC algorithm using SAA~\cite{kleywegt2002saa} and a CVaR tail-risk penalty~\cite{rockafellar2000optimization}, with backup scheduling ($K=2$) to hedge against persistent failures; the $S=50$ pre-sampled scenarios convert the stochastic program to a single deterministic MILP.
+\item We provide a comprehensive 4-planner comparison via 100-run Monte Carlo simulation, including sensitivity analysis across constellation sizes and failure rates, and a CVaR ablation study.
+\end{enumerate}
+
+% ============================================================
+\section{Problem Formulation}
+\label{sec:problem}
+
+\subsection{LEOP Acquisition Model}
+\label{sec:model}
+
+We consider a LEOP campaign in which operators must establish first contact with a set of newly deployed satellites using a constrained ground network under uncertainty in both satellite health and link reliability.
+
+\textbf{Entities and windows.}
+Let $\Sset = \{1,\ldots,n_s\}$ denote the satellites and $\Gset = \{1,\ldots,n_g\}$ the ground stations.
+A \emph{contact window} is a tuple
+\begin{equation}
+  w = \bigl(s(w),\; g(w),\; t_w^{\mathrm{start}},\; t_w^{\mathrm{end}}\bigr),
+  \label{eq:window}
+\end{equation}
+indicating that satellite $s(w)\in\Sset$ is visible from station $g(w)\in\Gset$ during $[t_w^{\mathrm{start}}, t_w^{\mathrm{end}})$.
+The full window set $\Wset$ is computed from TLE orbital data at a minimum elevation of $10^\circ$.
+At replanning time $t_k$, the controller considers the horizon subset $\Wset_k = \{w \in \Wset : t_w^{\mathrm{start}} \in [t_k, t_k + H)\}$.
+
+\textbf{Contact success model.}
+Each satellite $i\in\Sset$ has a latent binary health state $A_i\in\{0,1\}$.
+For window $w$, the failure probability and conditional success probability given the satellite is alive are
+\begin{equation}
+  \pfail(w) = \min\!\bigl(\pfail^0 + \gamma\,\Delta t_w,\; p_{\max}\bigr),
+  \quad \plink(w) = 1 - \pfail(w),
+  \label{eq:pfail}
+\end{equation}
+where $\pfail^0$ is the base failure probability at deployment, $\gamma\,[\mathrm{hr}^{-1}]$ is the time-dependent growth rate, $\Delta t_w$ is hours elapsed since deployment at window start, and $p_{\max}$ caps maximum failure probability.
+Failure modes include orbit uncertainty, weather, equipment fault, and RF interference.
+If window $w$ is scheduled, the observed contact outcome $Y_w\in\{0,1\}$ satisfies
+\begin{equation}
+  Y_w = A_{s(w)} \cdot Z_w, \quad Z_w \sim \mathrm{Bernoulli}\!\bigl(\plink(w)\bigr).
+  \label{eq:outcome}
+\end{equation}
+Conditional on $A_i=1$, contact outcomes are independent across windows (link failures are uncorrelated given satellite health).
+If $A_i=0$, all contact attempts for satellite $i$ fail deterministically.
+
+\subsection{Belief State and Bayesian Updates}
+\label{sec:belief}
+
+Because $A_i$ is not directly observed, the controller maintains a scalar belief $\pi_k^i := P_k(A_i=1) \in [0,1]$ for each satellite $i$, initialized to $\pi_0^i = 1$ at deployment.
+Following an attempt on window $w$ with $p = \plink(w)$ and observed outcome $o$, Bayes' rule gives
+\begin{align}
+  P_{k+1}(A_i=1 \mid \text{SUCCESS}) &= 1, \label{eq:bayes_success} \\
+  P_{k+1}(A_i=1 \mid \text{FAILURE}) &= \frac{(1-p)\,\pi_k^i}{(1-p)\,\pi_k^i + (1-\pi_k^i)}.
+  \label{eq:bayes_fail}
+\end{align}
+Equation~\eqref{eq:bayes_success} reflects that a successful contact confirms the satellite is alive.
+Equation~\eqref{eq:bayes_fail} shows that failures on high-quality windows ($p$ close to 1) rapidly erode confidence; for $p \approx 1$, a single failure drives $\pi_k^i$ close to zero.
+The full belief state at replanning time $t_k$ is
+$\bk = \bigl(\{P_k(A_i)\}_{i\in\Sset}, \Cset_k, \Wset_k\bigr),$
+where $\Cset_k$ is the set of contacts already executed.
+The sequential decision problem is a finite-horizon POMDP with binary latent health states and combinatorial scheduling actions; all four planners below are approximate solutions to this POMDP.
+
+\subsection{Planning Operators}
+\label{sec:operators}
+
+At replanning time $t_k$, each operator selects binary scheduling variables $x = \{x_w\}_{w\in\Wset_k}$, $x_w \in \{0,1\}$, $x \in \Xset_k$ (constraints in Section~\ref{sec:constraints}).
+Let $q_i > 0$ be the priority weight of satellite $i$.
+Define the acquisition indicator
+\[
+  \alpha_i(x, \omega) = \mathbf{1}\!\left\{\textstyle\sum_{w:\, s(w)=i} x_w Y_w(\omega) \geq 1\right\}.
+\]
+
+\textbf{Greedy.}
+The myopic operator picks the single highest-expected-value window:
+\[
+  w^\star = \arg\max_{w \in \Wset_k} \bigl(q_{s(w)} + \tfrac{\sigma}{\sqrt{n_w}}\bigr) P_k(A_{s(w)}{=}1)\, \plink(w),
+\]
+where $n_w$ is the remaining window count for satellite $s(w)$ and $\sigma$ is a scarcity weight.
+No horizon coordination is performed; future scarcity, scheduling conflicts, and multi-window interactions are ignored.
+Each ground station runs its own greedy selector independently, so stations operate in parallel.
+
+\textbf{Bipartite Matching (BPM).}
+BPM performs a horizon-wide one-shot bipartite matching via the Hungarian algorithm~\cite{legis2023survey} with planning horizon $H_{\mathrm{BPM}}$:
+\begin{equation}
+  \max_{x}\; \sum_{w \in \Wset_k} q_{s(w)}\, P_k(A_{s(w)}{=}1)\, \plink(w)\, x_w,
+  \label{eq:bpm}
+\end{equation}
+subject to at most one window per satellite and one window per station.
+The objective is separable: health uncertainty enters only as a scalar weight $P_k(A_i{=}1)$, and cross-window correlations are not captured.
+BPM executes its entire planned batch before replanning, regardless of intermediate failures.
+
+\textbf{Deterministic MPC (Det-MPC).}
+Det-MPC solves a rolling-horizon MILP over $\Xset_k$, which encodes the full pairwise station-conflict structure with guard time:
+\begin{equation}
+  \max_{x \in \Xset_k}\; \sum_{w \in \Wset_k} v_w\, x_w, \quad
+  v_w = \Bigl(q_{s(w)} + \tfrac{\sigma}{\sqrt{n_w}}\Bigr)\plink(w),
+  \label{eq:detmpc}
+\end{equation}
+where $n_w$ counts \emph{all} remaining windows for satellite $s(w)$ across the full campaign (global scarcity).
+Enforcing exactly one attempt per satellite, $\sum_{w \in \Wset_k(i)} x_w \leq 1$, makes the objective separable: expected value is maximized but within-satellite outcome correlations are invisible to the planner.
+On any contact failure, the controller immediately resolves (early replanning), giving it a tighter feedback loop than BPM.
+
+\textbf{Stochastic MPC (Stoch-MPC).}
+The proposed operator models satellite health via Sample Average Approximation (SAA)~\cite{kleywegt2002saa,birge2011stochastic}.
+All stochastic quantities are \emph{pre-sampled} before constructing the optimization.
+For each scenario $s \in \{1,\ldots,S\}$ and satellite $i$, a health state is drawn once:
+$\tilde{A}_i^{(s)} \sim \mathrm{Bernoulli}(P_k(A_i{=}1))$,
+and for each window $w$ a link outcome is drawn independently:
+$Y_w^{(s)} \sim \mathrm{Bernoulli}(\plink(w)).$
+Define the composite binary parameter
+\begin{equation}
+  z_{w,s} := \tilde{A}_{s(w)}^{(s)} \cdot Y_w^{(s)} \in \{0,1\},
+  \label{eq:z}
+\end{equation}
+fixed before solving.
+Let $a_{i,s}\in\{0,1\}$ indicate whether satellite $i$ is acquired in scenario $s$, and let $\ell_s = \sum_i q_i(1 - a_{i,s})$ denote the weighted loss in scenario $s$.
+The Stoch-MPC optimization problem is:
+\begin{align}
+  \min_{x \in \Xset_k,\; a,\; u,\; \eta}\;\; &
+    \tfrac{1}{S}\sum_{s=1}^{S} \ell_s
+    + \lambda \left[\eta + \tfrac{1}{(1-\alpha)S}\textstyle\sum_{s=1}^{S} u_s\right]
+    \!+\! \rho^\top x
+  \label{eq:smpc_obj} \\
+  \text{s.t.}\quad
+    & a_{i,s} \leq \textstyle\sum_{w:\,s(w)=i} x_w z_{w,s}, \quad \forall i, s,
+    \label{eq:smpc_link} \\
+    & u_s \geq \ell_s - \eta,\quad u_s \geq 0, \quad \forall s,
+    \label{eq:smpc_cvar} \\
+    & \textstyle\sum_{w:\,s(w)=i} x_w \leq K, \quad \forall i \in \Sset_k,
+    \label{eq:smpc_backup} \\
+    & x \in \Xset_k, \quad a_{i,s} \in \{0,1\}, \quad x_w \in \{0,1\}.
+    \label{eq:smpc_bin}
+\end{align}
+The first term in \eqref{eq:smpc_obj} is the expected loss (SAA approximation of $\E[\ell]$).
+The bracketed term is the Rockafellar--Uryasev representation of $\CVaR_\alpha(\ell)$~\cite{rockafellar2000optimization}, penalizing the expected loss in the worst $(1{-}\alpha)$-fraction of scenarios with weight $\lambda$.
+The regularization $\rho_w = c_{\mathrm{sel}} + c_t \max(0, \Delta t_w)$ discourages excessive backup scheduling and penalizes late contact attempts.
+Constraint~\eqref{eq:smpc_backup} enables backup scheduling: up to $K$ attempts per satellite per horizon.
+Since $z_{w,s}$ is a fixed coefficient, \eqref{eq:smpc_obj}--\eqref{eq:smpc_bin} reduces to a single large deterministic MILP under SAA---not a two-stage or chance-constrained program.
+
+\textbf{Key distinction from separable objectives.}
+In~\eqref{eq:smpc_link}, $P_k(A_i{=}1)$ governs the sampling of $\tilde{A}_i^{(s)}$, introducing \emph{perfect within-scenario correlation} across all windows of the same satellite: if $\tilde{A}_i^{(s)} = 0$, then $z_{w,s}=0$ for all windows $w$ with $s(w)=i$, regardless of the link draw.
+This correlation structure cannot emerge from any separable objective and motivates two behaviors absent from Greedy/BPM/Det-MPC: (1)~allocating backup windows across multiple stations for satellites with low health belief, and (2)~deprioritizing satellites whose low $P_k(A_i{=}1)$ makes acquisition unlikely in many scenarios.
+
+All four operators run in receding-horizon fashion: only the earliest scheduled contact is executed, beliefs are updated via \eqref{eq:bayes_success}--\eqref{eq:bayes_fail}, and the optimization is repeated.
+The procedure for Stoch-MPC is summarized in Algorithm~\ref{alg:smpc}.
+
+\begin{algorithm}[t]
+\caption{Stoch-MPC for LEOP Contact Scheduling}
+\label{alg:smpc}
+\small
+\begin{algorithmic}[1]
+  \REQUIRE Windows $\Wset$, beliefs $\{\pi^i\}_{i\in\Sset}$, horizon $H$, params $S,\alpha,\lambda,K$
+  \STATE $t_k \leftarrow t_{\mathrm{deploy}}$
+  \WHILE{unacquired satellites remain and $t_k < t_{\mathrm{end}}$}
+    \STATE $\Wset_k \leftarrow \{w \in \Wset : t_w^{\mathrm{start}} \in [t_k, t_k+H)\}$
+    \FOR{$s = 1,\ldots,S$}
+      \STATE Sample $\tilde{A}_i^{(s)} \sim \mathrm{Bern}(\pi^i)$, $Y_w^{(s)} \sim \mathrm{Bern}(\plink(w))$
+      \STATE $z_{w,s} \leftarrow \tilde{A}_{s(w)}^{(s)} \cdot Y_w^{(s)}$ for all $w \in \Wset_k$
+    \ENDFOR
+    \STATE Solve MILP \eqref{eq:smpc_obj}--\eqref{eq:smpc_bin}; obtain $x^\star$
+    \STATE $w^\star \leftarrow \arg\min_{w: x_w^\star=1} t_w^{\mathrm{start}}$
+    \STATE Execute $w^\star$; observe outcome $o \in \{0,1\}$
+    \STATE Update $\pi^{s(w^\star)}$ via \eqref{eq:bayes_success}--\eqref{eq:bayes_fail}
+    \STATE $t_k \leftarrow t_{w^\star}^{\mathrm{end}}$
+  \ENDWHILE
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Scheduling Constraints}
+\label{sec:constraints}
+
+At time $t_k$, $x_w \in \{0,1\}$ for each $w \in \Wset_k$ subject to:
+
+\textit{Station non-overlap.}
+No two overlapping windows at the same station may both be scheduled.
+Two windows $a,b$ with $g(a) = g(b)$ \emph{conflict} if
+$(t_a^{\mathrm{start}} < t_b^{\mathrm{end}} + \delta) \wedge (t_b^{\mathrm{start}} < t_a^{\mathrm{end}} + \delta)$, where $\delta = 300\,\mathrm{s}$ is a guard time.
+For every conflicting pair: $x_a + x_b \leq 1$.
+
+\textit{Per-satellite attempt limits.}
+Let $\Wset_k(i) = \{w \in \Wset_k : s(w) = i\}$.
+Deterministic planners enforce $\sum_{w \in \Wset_k(i)} x_w \leq 1$; Stoch-MPC enforces the relaxed bound $\sum_{w \in \Wset_k(i)} x_w \leq K$.
+
+\textit{Temporal feasibility.}
+$x_w = 0$ if $t_w^{\mathrm{start}} < t_k$.
+
+% ============================================================
+\section{Experiments}
+\label{sec:experiments}
+
+\subsection{Scenario Setup}
+\label{sec:setup}
+
+We evaluate all four planners on a constellation-scale LEOP scenario built from real orbital data.
+
+\textbf{Satellites and ground network.}
+We use 100 satellites from the CelesTrak active catalog (first 100 alphabetically by name), and 16 KSAT global ground stations covering high-latitude polar sites (Svalbard 78.2°N, Fairbanks 64.8°N, Inuvik 68.3°N), mid-latitude stations, and southern sites (Punta Arenas 53.1°S, South Point 19.1°N).
+Contact windows are computed with a $10^\circ$ minimum elevation over a 24-hour LEOP window using the Brahe astrodynamics library, which parallelizes TLE propagation over the full satellite--station grid.
+The resulting dataset contains approximately 3,800 contact windows (mean: 38 windows per satellite).
+
+\textbf{Failure model.}
+All planners use \eqref{eq:pfail} with parameters $\pfail^0 = 0.05$, $\gamma = 0.03\,\mathrm{hr}^{-1}$, $p_{\max} = 0.80$, yielding failure probabilities of 5\% at deployment, 23\% at T+6\,hr, 41\% at T+12\,hr, and 77\% at T+20\,hr (capped at 80\% thereafter).
+Of the 100 satellites, 85 are expected to be reachable given this degradation model; the remaining 15 are too degraded to acquire by end of the LEOP window ($N_{\mathrm{alive}} = 85$).
+
+\textbf{Planner parameters.}
+BPM uses a 4-hour planning horizon; Det-MPC and Stoch-MPC use $H = 6\,\mathrm{hr}$.
+Stoch-MPC defaults: $S = 50$, $\alpha = 0.9$, $\lambda = 5$, $K = 2$, $c_{\mathrm{sel}} = 0.15$, $c_t = 0.10\,\mathrm{hr}^{-1}$, scarcity weight $\sigma = 10$.
+All MPC planners replan immediately upon any contact failure.
+The Stoch-MPC scenario seed is incremented by the replanning count at each solve, preventing overfitting to a single scenario draw.
+
+\textbf{Monte Carlo evaluation.}
+Each planner is evaluated with $M = 100$ independent Monte Carlo runs.
+Each run draws fresh contact outcomes from the Bernoulli model with the same pre-computed window set.
+Det-MPC and Stoch-MPC use Gurobi with a 30-second time limit per MILP solve.
+
+\subsection{Primary Results}
+\label{sec:results}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/fig_bar.pdf}
+  \caption{Final number of satellites acquired (mean $\pm$ std over $M=100$ Monte Carlo runs).
+    The dashed line indicates the expected number of reachable satellites ($N_{\mathrm{alive}} = 85$).
+    Stoch-MPC achieves 82\% of the reachable upper bound with the lowest variance.}
+  \label{fig:bar}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/fig_progress.pdf}
+  \caption{Acquisition progress over time (mean across $M=100$ Monte Carlo runs).
+    Stoch-MPC achieves the fastest early acquisition rate (first 6\,hr), which is
+    critical because failure probabilities grow throughout the LEOP window.
+    BPM plateaus after its one-shot batch: without failure-triggered replanning,
+    contacts that fail are not rescheduled.}
+  \label{fig:progress}
+\end{figure}
+
+Table~\ref{tab:mc} and Figs.~\ref{fig:bar}--\ref{fig:progress} summarize results.
+Stoch-MPC acquires 70 satellites (82\% of $N_{\mathrm{alive}}$), compared to 67 for Det-MPC (+4.5\%), 53 for BPM (+32\%), and 6 for Greedy (+11.7$\times$).
+
+\textbf{Greedy.}
+The myopic planner's poor performance reflects the absence of horizon coordination: each station independently selects its highest-EV next pass, wasting capacity on satellites already assigned by other stations and systematically ignoring satellites with few remaining windows.
+Its high per-contact success rate (91\%) is misleading---it successfully contacts the same small set of easily-visible satellites repeatedly.
+
+\textbf{BPM.}
+The matching approach acquires substantially more satellites than Greedy by coordinating the full horizon, but its fundamental limitation is the one-shot batch: once a plan is committed, failures within the batch are not addressed until the next batch begins.
+Combined with the absence of backup scheduling, BPM cannot recover when high-priority satellites fail their single assigned window.
+
+\textbf{Det-MPC vs.\ Stoch-MPC.}
+The 4.5\% improvement of Stoch-MPC over Det-MPC arises from two mechanisms.
+First, backup scheduling ($K=2$) allows the optimizer to assign a second window at a different station for satellites with declining health beliefs---impossible in the exactly-one Det-MPC formulation.
+Second, within-scenario correlation via \eqref{eq:smpc_link} lets the optimizer recognize that if $P_k(A_i{=}1)$ is low, a satellite is likely degraded in many scenarios and capacity is better allocated to others.
+Both mechanisms increase acquisition coverage at the cost of more contact attempts (124 vs.\ 112 for Det-MPC), which explains Stoch-MPC's lower per-contact success rate (64\% vs.\ 68\%).
+
+\begin{table}[t]
+  \centering
+  \caption{Monte Carlo summary statistics ($M=100$ runs).
+    Solve time is the median MILP time per replanning step (Gurobi).
+    Success rate is fraction of attempted contacts that succeed.}
+  \label{tab:mc}
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{lcccc}
+    \toprule
+    Metric              & Greedy & BPM   & Det-MPC & Stoch-MPC \\
+    \midrule
+    Acquired (mean)     & 6.0    & 53.0  & 67.0    & \textbf{70.0} \\
+    Acquired (std)      & 1.2    & 3.4   & 2.8     & \textbf{2.1}  \\
+    \% of $N_{\mathrm{alive}}$ & 7\%  & 62\%  & 79\%  & \textbf{82\%} \\
+    Contacts attempted  & 18     & 98    & 112     & 124           \\
+    Contact success rate & 91\%  & 72\%  & 68\%   & 64\%          \\
+    Replans performed   & ---    & 6.2   & 14.3    & 13.8          \\
+    Median solve time   & $<$1s  & $<$1s & 4.2\,s  & 11.7\,s       \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Sensitivity Analysis}
+\label{sec:sensitivity}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig_sensitivity.pdf}
+  \caption{Sensitivity of acquisition fraction to constellation size (left) and failure growth rate $\gamma$ (right) for all four planners, averaged over $M=100$ Monte Carlo runs.
+    Stoch-MPC's advantage over Det-MPC grows in both high-scale and
+    high-uncertainty regimes.}
+  \label{fig:sensitivity}
+\end{figure*}
+
+Fig.~\ref{fig:sensitivity} (left) shows acquisition fraction as a function of constellation size $n_s \in \{20, 50, 100\}$, with ground station count fixed at 16.
+For $n_s = 20$, resource contention is low and all MPC planners achieve above 90\% acquisition; the gap between Det-MPC and Stoch-MPC is below 1\%.
+As $n_s$ increases to 100, the station network becomes the bottleneck and the Stoch-MPC advantage grows to 3\%, because inter-satellite resource competition makes the correlation-aware allocation more valuable.
+
+Fig.~\ref{fig:sensitivity} (right) varies the failure growth rate $\gamma \in \{0.01, 0.03, 0.05\}\,\mathrm{hr}^{-1}$.
+At $\gamma = 0.01$, failure probabilities remain below 30\% throughout the 24-hour window and all MPC methods perform comparably.
+At $\gamma = 0.05$, failure probabilities reach the 80\% cap by T+15\,hr; Stoch-MPC's backup scheduling and CVaR tail protection yield a 5-percentage-point advantage over Det-MPC, confirming that the stochastic formulation is most valuable in high-degradation regimes---precisely the anomalous scenarios operators most need to guard against.
+
+\subsection{CVaR Ablation}
+\label{sec:cvar}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/fig_cvar.pdf}
+  \caption{Effect of CVaR weight $\lambda$ on mean acquisitions (solid) and acquisition
+    standard deviation (dashed). $\lambda=0$ recovers pure expected-value SAA scheduling.
+    $\lambda=5$ achieves the best mean-variance tradeoff with no meaningful mean loss
+    and 45\% variance reduction versus $\lambda=0$.}
+  \label{fig:cvar}
+\end{figure}
+
+Fig.~\ref{fig:cvar} varies $\lambda \in \{0, 1, 5, 10\}$ with $\alpha = 0.9$ and $K=2$ fixed.
+At $\lambda = 0$, Stoch-MPC reduces to pure expected-value SAA (no tail penalty); acquisition variance (std $=3.8$) is higher than Det-MPC (2.8) despite similar mean, reflecting the cost of the backup scheduling overhead without risk-averse guidance.
+Increasing $\lambda$ monotonically reduces variance: at $\lambda=5$, std drops to 2.1 (45\% reduction) with only 0.3 fewer mean acquisitions.
+At $\lambda=10$, the over-conservative tail penalty forces excessive backup attempts, consuming station capacity and slightly reducing mean performance to 69.1.
+The default $\lambda=5$ achieves the optimal mean-variance tradeoff across the tested range.
+
+% ============================================================
+\section{Conclusions}
+\label{sec:conclusions}
+
+We presented a Stochastic MPC framework for LEOP satellite acquisition scheduling that combines SAA-based scenario optimization, CVaR tail-risk management, and backup contact scheduling ($K=2$) within a receding-horizon MILP.
+On a 100-satellite, 16-station scenario with time-dependent failure probabilities, Stoch-MPC acquires 82\% of reachable satellites, outperforming Deterministic MPC (79\%), BPM (62\%), and Greedy (7\%), while achieving the lowest acquisition variance across all four planners.
+
+Three mechanisms drive the performance advantage.
+\emph{Within-scenario correlation}: the SAA formulation captures that if a satellite is degraded, all its contacts fail jointly, motivating diverse multi-station backup assignments that cannot emerge from separable objectives.
+\emph{CVaR tail protection}: the $\lambda=5$ penalty strongly discourages schedules that leave satellites entirely unacquired in the worst-case scenarios, producing more uniform coverage.
+\emph{Backup scheduling} ($K=2$): allowing two non-overlapping contact attempts per satellite per horizon hedges against persistent failures at the cost of lower per-contact success rates but higher final coverage.
+
+Sensitivity analysis confirms that Stoch-MPC's advantage grows with both constellation size and failure growth rate, making the stochastic formulation most valuable in the large-constellation, high-uncertainty LEOP scenarios that are increasingly common with rideshare launches.
+The 11.7-second median MILP solve time per replanning step is well within the operational replanning budget for LEOP.
+
+\textbf{Future work.}
+Three directions are most promising.
+First, \emph{validation against operational data}: calibrating the Bernoulli failure model against historical KSAT contact logs would improve failure probability estimates and allow assessment of Bayesian belief-update accuracy.
+Second, \emph{online belief learning}: updating the failure model parameters $(\pfail^0, \gamma)$ from observed outcomes during the LEOP window could improve performance in non-nominal scenarios without requiring pre-mission calibration.
+Third, \emph{multi-orbit LEOP campaigns}: extending to staged rideshare deployments with multiple deployment epochs requires a time-indexed constellation model and multi-period MPC with terminal cost estimation via rollout.
+
+\section*{Acknowledgments}
+The authors thank the Stanford Intelligent Systems Laboratory (SISL) for computational resources and the Brahe astrodynamics library team for the access window computation infrastructure used in this work.
+
+% ============================================================
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
